@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meter Unit Voucher Generator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        :root {
+            --primary: #007bff;
+            --dark: #343a40;
+            --light: #f8f9fa;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #e9ecef;
+            margin: 0;
+            padding: 20px;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 20px;
+        }
+
+        /* --- Input Section --- */
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        h2 { margin-top: 0; color: var(--dark); border-bottom: 2px solid var(--light); padding-bottom: 10px;}
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .form-group { margin-bottom: 10px; }
+        .form-group.full { grid-column: span 2; }
+
+        label { display: block; margin-bottom: 5px; font-weight: 600; font-size: 0.9rem; }
+        
+        input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ced4da;
+            border-radius: 4px;
+            font-size: 1rem;
+            box-sizing: border-box;
+        }
+
+        button.btn-generate {
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 12px;
+            width: 100%;
+            font-size: 1.1rem;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background 0.2s;
+            margin-top: 15px;
+        }
+
+        button.btn-generate:hover { background-color: #0056b3; }
+
+        /* --- Voucher Preview / Slip Section --- */
+        .voucher-container {
+            background: #fff;
+            border: 1px solid #ddd;
+            padding: 0;
+            display: none; /* Hidden until generated */
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* The actual slip design */
+        #printableArea {
+            width: 300px; /* Standard receipt width */
+            padding: 20px;
+            background: white;
+            border: 1px dashed #333;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        .slip-header { text-align: center; margin-bottom: 15px; border-bottom: 1px dashed #000; padding-bottom: 10px; }
+        .slip-title { font-size: 1.2rem; font-weight: bold; margin: 0; }
+        .slip-meta { font-size: 0.8rem; color: #555; }
+        
+        .slip-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 5px;
+            font-size: 0.9rem;
+        }
+
+        .slip-row.total {
+            border-top: 1px dashed #000;
+            border-bottom: 1px dashed #000;
+            padding: 10px 0;
+            margin-top: 10px;
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
+
+        #qrcode {
+            margin-top: 15px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .print-actions {
+            margin-top: 15px;
+            width: 100%;
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-print {
+            background: #28a745;
+            color: white;
+            border: none;
+            padding: 10px;
+            flex: 1;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+        
+        /* --- History Table --- */
+        .history-section {
+            grid-column: span 2;
+            margin-top: 20px;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9rem;
+        }
+        
+        th, td {
+            border: 1px solid #dee2e6;
+            padding: 12px;
+            text-align: left;
+        }
+        
+        th { background-color: #e9ecef; }
+
+        /* --- PRINT MEDIA QUERY --- */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #printableArea, #printableArea * {
+                visibility: visible;
+            }
+            #printableArea {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                border: none;
+            }
+            .no-print { display: none !important; }
+        }
+
+        @media (max-width: 768px) {
+            .container { grid-template-columns: 1fr; }
+            .history-section { grid-column: span 1; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card no-print">
+        <h2>⚡ Meter Voucher Entry</h2>
+        <form id="meterForm">
+            <div class="form-grid">
+                <div class="form-group full">
+                    <label>Customer Name</label>
+                    <input type="text" id="custName" placeholder="e.g. U Ba" required>
+                </div>
+                <div class="form-group">
+                    <label>Township</label>
+                    <input type="text" id="township" required>
+                </div>
+                <div class="form-group">
+                    <label>Quarter</label>
+                    <input type="text" id="quarter" required>
+                </div>
+                <div class="form-group full">
+                    <label>Address</label>
+                    <input type="text" id="address" required>
+                </div>
+                <div class="form-group full">
+                    <label>Machine ID</label>
+                    <input type="text" id="machineId" placeholder="M-123456" required>
+                </div>
+                
+                <div class="form-group">
+                    <label>Price (Per Unit)</label>
+                    <input type="number" id="pricePerUnit" value="100" required>
+                </div>
+                <div class="form-group"></div> <div class="form-group">
+                    <label>Old Unit</label>
+                    <input type="number" id="oldUnit" required>
+                </div>
+                <div class="form-group">
+                    <label>Current Unit</label>
+                    <input type="number" id="currentUnit" required>
+                </div>
+            </div>
+            <button type="submit" class="btn-generate">Generate Voucher & Save</button>
+        </form>
+    </div>
+
+    <div class="card voucher-container" id="voucherCard">
+        <h3>Voucher Preview</h3>
+        
+        <div id="printableArea">
+            <div class="slip-header">
+                <p class="slip-title">ELECTRICITY VOUCHER</p>
+                <div class="slip-meta">
+                    ID: <span id="slipCode"></span><br>
+                    Date: <span id="slipDate"></span>
+                </div>
+            </div>
+
+            <div class="slip-row"><span>Name:</span> <span id="slipName"></span></div>
+            <div class="slip-row"><span>Township:</span> <span id="slipTown"></span></div>
+            <div class="slip-row"><span>Meter ID:</span> <span id="slipMachine"></span></div>
+            
+            <br>
+            <div class="slip-row"><span>Current Unit:</span> <span id="slipCurr"></span></div>
+            <div class="slip-row"><span>Old Unit:</span> <span id="slipOld"></span></div>
+            <div class="slip-row"><span>Usage:</span> <span id="slipUsage"></span> Units</div>
+            <div class="slip-row"><span>Rate:</span> <span id="slipRate"></span> /unit</div>
+
+            <div class="slip-row total">
+                <span>TOTAL:</span>
+                <span id="slipTotal"></span>
+            </div>
+
+            <div id="qrcode"></div>
+            <div style="text-align: center; margin-top:10px; font-size: 0.7rem;">Thank you!</div>
+        </div>
+
+        <div class="print-actions">
+            <button class="btn-print" onclick="window.print()">🖨️ Print Slip</button>
+            <button class="btn-print" style="background:#6c757d;" onclick="resetForm()">New</button>
+        </div>
+    </div>
+
+    <div class="card history-section no-print">
+        <h2>Saved Records (Browser Storage)</h2>
+        <button onclick="clearHistory()" style="background: #dc3545; color: white; border:none; padding: 5px 10px; border-radius: 4px; cursor: pointer; float: right; font-size: 0.8rem;">Clear History</button>
+        <div style="overflow-x:auto;">
+            <table id="historyTable">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Voucher ID</th>
+                        <th>Name</th>
+                        <th>Machine ID</th>
+                        <th>Usage</th>
+                        <th>Total Price</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 1. Initialize History on Load
+    document.addEventListener('DOMContentLoaded', loadHistory);
+
+    document.getElementById('meterForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        generateVoucher();
+    });
+
+    function generateVoucher() {
+        // A. Get Input Values
+        const name = document.getElementById('custName').value;
+        const township = document.getElementById('township').value;
+        const quarter = document.getElementById('quarter').value;
+        const address = document.getElementById('address').value;
+        const machineId = document.getElementById('machineId').value;
+        const price = parseFloat(document.getElementById('pricePerUnit').value);
+        const oldUnit = parseFloat(document.getElementById('oldUnit').value);
+        const currentUnit = parseFloat(document.getElementById('currentUnit').value);
+
+        // B. Validation
+        if(currentUnit < oldUnit) {
+            alert("Error: Current Unit cannot be less than Old Unit!");
+            return;
+        }
+
+        // C. Calculations
+        const diffUnit = currentUnit - oldUnit;
+        const totalPrice = diffUnit * price;
+        
+        // D. Generate System Data
+        const now = new Date();
+        const dateStr = now.toLocaleString();
+        const voucherCode = "V-" + Math.floor(100000 + Math.random() * 900000); // Random 6 digit
+
+        // E. Update Slip UI
+        document.getElementById('slipCode').textContent = voucherCode;
+        document.getElementById('slipDate').textContent = dateStr;
+        document.getElementById('slipName').textContent = name;
+        document.getElementById('slipTown').textContent = township; // Simplified for slip
+        document.getElementById('slipMachine').textContent = machineId;
+        document.getElementById('slipCurr').textContent = currentUnit;
+        document.getElementById('slipOld').textContent = oldUnit;
+        document.getElementById('slipUsage').textContent = diffUnit;
+        document.getElementById('slipRate').textContent = price.toLocaleString();
+        document.getElementById('slipTotal').textContent = totalPrice.toLocaleString() + " MMK";
+
+        // F. Generate QR Code
+        const qrData = `ID:${voucherCode}|Name:${name}|MID:${machineId}|Total:${totalPrice}`;
+        const qrContainer = document.getElementById('qrcode');
+        qrContainer.innerHTML = ""; // Clear previous
+        new QRCode(qrContainer, {
+            text: qrData,
+            width: 128,
+            height: 128
+        });
+
+        // G. Show the Slip Section
+        document.getElementById('voucherCard').style.display = 'flex';
+
+        // H. Save to Local Storage
+        const record = {
+            date: dateStr,
+            code: voucherCode,
+            name: name,
+            machineId: machineId,
+            usage: diffUnit,
+            total: totalPrice,
+            fullAddress: `${address}, ${quarter}, ${township}`
+        };
+        saveToLocalStorage(record);
+    }
+
+    function saveToLocalStorage(record) {
+        let history = JSON.parse(localStorage.getItem('meterHistory')) || [];
+        history.unshift(record); // Add new record to the top
+        localStorage.setItem('meterHistory', JSON.stringify(history));
+        loadHistory(); // Refresh table
+    }
+
+    function loadHistory() {
+        const history = JSON.parse(localStorage.getItem('meterHistory')) || [];
+        const tbody = document.querySelector('#historyTable tbody');
+        tbody.innerHTML = "";
+
+        if(history.length === 0) {
+            tbody.innerHTML = "<tr><td colspan='6' style='text-align:center'>No records found</td></tr>";
+            return;
+        }
+
+        history.forEach(rec => {
+            const row = `<tr>
+                <td>${rec.date}</td>
+                <td>${rec.code}</td>
+                <td>${rec.name}</td>
+                <td>${rec.machineId}</td>
+                <td>${rec.usage}</td>
+                <td>${rec.total.toLocaleString()}</td>
+            </tr>`;
+            tbody.innerHTML += row;
+        });
+    }
+
+    function clearHistory() {
+        if(confirm("Are you sure you want to delete all history?")) {
+            localStorage.removeItem('meterHistory');
+            loadHistory();
+        }
+    }
+
+    function resetForm() {
+        document.getElementById('meterForm').reset();
+        document.getElementById('voucherCard').style.display = 'none';
+    }
+</script>
+
+</body>
+</html>
